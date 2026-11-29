@@ -1,0 +1,10 @@
+# Secrets
+.env
+
+# Données produites par la Vigie (images, captures, base, journaux)
+donnees/
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
