@@ -103,22 +103,27 @@ class ClientVigie:
         entetes = {**options.pop("headers", {}), "User-Agent": self.user_agents[source]}
         for essai in range(1, ESSAIS_MAX + 1):
             async with limiteur:
+                requete = self._http.build_request(methode, url, headers=entetes, **options)
                 debut = time.perf_counter()
                 try:
-                    reponse = await self._http.request(methode, url, headers=entetes, **options)
+                    reponse = await self._http.send(requete)
                 except httpx2.TransportError:
+                    self._noter(source, str(requete.url), None, round((time.perf_counter() - debut) * 1000))
                     if essai == ESSAIS_MAX:
                         raise
                     limiteur.suspendre(delai_reprise(None, essai))
                     continue
                 duree_ms = round((time.perf_counter() - debut) * 1000)
-            self._noter(source, url, reponse, duree_ms)
+            self._noter(source, str(requete.url), reponse, duree_ms)   # adresse exacte, paramètres compris
             if reponse.status_code not in A_REESSAYER or essai == ESSAIS_MAX:
                 return reponse
             limiteur.suspendre(delai_reprise(reponse.headers.get("Retry-After"), essai))
         return reponse
 
     def _noter(self, source, url, reponse, duree_ms):
+        """Une ligne dans la table requetes ; reponse=None pour une erreur réseau (pas de statut)."""
         if self.journal is not None:
-            self.journal(source=source, url=url, statut=reponse.status_code,
-                         octets=len(reponse.content), duree_ms=duree_ms)
+            self.journal(source=source, url=url,
+                         statut=reponse.status_code if reponse is not None else None,
+                         octets=len(reponse.content) if reponse is not None else 0,
+                         duree_ms=duree_ms)
