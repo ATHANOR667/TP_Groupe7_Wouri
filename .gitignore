@@ -2,7 +2,7 @@
 .env
 
 # Données produites par la Vigie (images, captures, base, journaux)
-donnees/
+/donnees/
 
 # Python
 __pycache__/
