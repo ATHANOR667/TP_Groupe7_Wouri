@@ -11,9 +11,13 @@ Pour chaque requête, dans cet ordre :
 Utilisation :
     async with ClientVigie(charger_config()) as client:
         reponse = await client.get("http://127.0.0.1:8000/annonces/")
+        async with client.flux(url_image) as reponse:          # gros fichier : lu par morceaux
+            async for morceau in reponse.aiter_bytes():
+                ...
 """
 import asyncio
 import time
+from contextlib import asynccontextmanager
 
 import httpx2
 
@@ -71,6 +75,43 @@ class ClientVigie:
                 options = {k: v for k, v in options.items() if k not in ("data", "json", "content", "files")}
         raise httpx2.TooManyRedirects(f"plus de {REDIRECTIONS_MAX} redirections", request=reponse.request)
 
+    @asynccontextmanager
+    async def flux(self, url, headers=None):
+        """GET dont le corps est lu par morceaux (mission 4 : images), mêmes règles que requete().
+
+        Les en-têtes (statut, type, taille annoncée) sont disponibles avant de lire le corps : on peut
+        refuser un fichier sans le télécharger. Les redirections ne sont pas suivies.
+        """
+        url = str(url)
+        source = self.source(url)
+        if source == WOURI:
+            (await self._regles_wouri()).verifier(url)
+        limiteur = self.limiteurs[source]
+        entetes = {**(headers or {}), "User-Agent": self.user_agents[source]}
+        for essai in range(1, ESSAIS_MAX + 1):
+            async with limiteur:
+                requete = self._http.build_request("GET", url, headers=entetes)
+                debut = time.perf_counter()
+                try:
+                    reponse = await self._http.send(requete, stream=True)
+                except httpx2.TransportError:
+                    self._noter(source, url, None, 0, debut)
+                    if essai == ESSAIS_MAX:
+                        raise
+                    limiteur.suspendre(delai_reprise(None, essai))
+                    continue
+                if reponse.status_code in A_REESSAYER and essai < ESSAIS_MAX:
+                    await reponse.aclose()
+                    self._noter(source, url, reponse.status_code, 0, debut)
+                    limiteur.suspendre(delai_reprise(reponse.headers.get("Retry-After"), essai))
+                    continue
+                try:
+                    yield reponse
+                finally:
+                    await reponse.aclose()
+                    self._noter(source, url, reponse.status_code, self._octets_recus(reponse), debut)
+                return
+
     # ------------------------------------------------------------------ étapes internes
     def source(self, url):
         hote = httpx2.URL(url).netloc
@@ -108,22 +149,30 @@ class ClientVigie:
                 try:
                     reponse = await self._http.send(requete)
                 except httpx2.TransportError:
-                    self._noter(source, str(requete.url), None, round((time.perf_counter() - debut) * 1000))
+                    self._noter(source, str(requete.url), None, 0, debut)
                     if essai == ESSAIS_MAX:
                         raise
                     limiteur.suspendre(delai_reprise(None, essai))
                     continue
-                duree_ms = round((time.perf_counter() - debut) * 1000)
-            self._noter(source, str(requete.url), reponse, duree_ms)   # adresse exacte, paramètres compris
+            # adresse exacte, paramètres compris
+            self._noter(source, str(requete.url), reponse.status_code, len(reponse.content), debut)
             if reponse.status_code not in A_REESSAYER or essai == ESSAIS_MAX:
                 return reponse
             limiteur.suspendre(delai_reprise(reponse.headers.get("Retry-After"), essai))
         return reponse
 
-    def _noter(self, source, url, reponse, duree_ms):
-        """Une ligne dans la table requetes ; reponse=None pour une erreur réseau (pas de statut)."""
+    @staticmethod
+    def _octets_recus(reponse):
+        """Octets du corps effectivement reçus (0 si on a refusé le fichier sans le lire)."""
+        if reponse.num_bytes_downloaded:
+            return reponse.num_bytes_downloaded
+        try:
+            return len(reponse.content)          # corps déjà en mémoire (cas des tests sans réseau)
+        except httpx2.ResponseNotRead:
+            return 0
+
+    def _noter(self, source, url, statut, octets, debut):
+        """Une ligne dans la table requetes ; statut=None pour une erreur réseau (pas de réponse)."""
         if self.journal is not None:
-            self.journal(source=source, url=url,
-                         statut=reponse.status_code if reponse is not None else None,
-                         octets=len(reponse.content) if reponse is not None else 0,
-                         duree_ms=duree_ms)
+            self.journal(source=source, url=url, statut=statut, octets=octets,
+                         duree_ms=round((time.perf_counter() - debut) * 1000))
