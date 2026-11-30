@@ -38,7 +38,7 @@ class Config:
     @property
     def ua_commons(self):
         """Politique Wikimedia : nom/version (contact) bibliothèque/version."""
-        return f"{NOM_OUTIL}/{VERSION} (contact: {self.courriel}) httpx2/{httpx2.__version__}"
+        return f"{NOM_OUTIL}/{VERSION} ({self.courriel}) httpx2/{httpx2.__version__}"
 
 
 def charger_config(fichier=RACINE / ".env"):
