@@ -102,3 +102,21 @@ class Photo(Modele):
     annonce: str = Field(min_length=1)
     url: HttpUrl
     largeur: int = Field(gt=0)
+
+
+class PhotoVille(Modele):
+    partenaire: str = Field(min_length=1)
+    url: HttpUrl
+    largeur: int = Field(gt=0)
+
+
+class Controle(Modele):
+    chemin: str = Field(pattern=r"^/")
+    jeton: str = Field(pattern=r"^[0-9A-Za-z]{8,64}$")
+    jour: date
+    source: str = Field(min_length=1)          # html (mission 2), rendu (mission 3), image (mission 4)…
+
+
+# Type d'élément produit par le spider -> modèle qui le valide.
+MODELES = {"annonce": Annonce, "partenaire": Partenaire, "photo": Photo,
+           "photo_ville": PhotoVille, "controle": Controle}

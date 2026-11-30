@@ -27,3 +27,9 @@ CONCURRENT_REQUESTS_PER_DOMAIN = 1
 TELNETCONSOLE_ENABLED = False
 LOG_LEVEL = "INFO"
 FEED_EXPORT_ENCODING = "utf-8"
+
+# Étape 4 : validation Pydantic (rejets journalisés), puis enregistrement SQLite.
+ITEM_PIPELINES = {
+    "mission2.pipelines.ValidationPipeline": 100,
+    "mission2.pipelines.SQLitePipeline": 200,
+}

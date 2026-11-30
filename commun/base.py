@@ -12,4 +12,5 @@ def ouvrir_base(chemin=BASE):
     """Ouvre la base (et crée le dossier donnees/ au besoin). ":memory:" donne une base de test."""
     if str(chemin) != ":memory:":
         Path(chemin).parent.mkdir(parents=True, exist_ok=True)
-    return sqlite3.connect(chemin)
+    # timeout : plusieurs connexions écrivent dans la même base (table requetes et pipelines)
+    return sqlite3.connect(chemin, timeout=30)
