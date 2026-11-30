@@ -100,6 +100,9 @@ class Telechargeur:
         except Exception as erreur:              # Pillow ne sait pas la lire : ce n'est pas une image valable
             cible.unlink(missing_ok=True)
             return self._noter(image, "refusee", detail=f"illisible par Pillow : {erreur}")
+        if image.get("largeur_max") and exif["largeur_px"] > image["largeur_max"]:
+            cible.unlink(missing_ok=True)       # ex. miniature Commons : au plus 800 px de large
+            return self._noter(image, "refusee", detail=f"{exif['largeur_px']} px de large > {image['largeur_max']}")
         return self._noter(image, "telechargee", type_=type_, octets=octets, etag=etag, sha256=sha256,
                            dhash=empreinte, exif=exif)
 

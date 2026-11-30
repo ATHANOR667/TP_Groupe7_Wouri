@@ -15,7 +15,10 @@ from datetime import date
 
 API = "https://commons.wikimedia.org/w/api.php"
 CATEGORIES = {"Douala": "Category:Douala", "Yaoundé": "Category:Yaoundé", "Bafoussam": "Category:Bafoussam"}
-LARGEUR_MAX = 800
+LARGEUR_MAX = 800                 # sujet : miniatures d'au plus 800 px de large
+# Wikimedia ne produit que des largeurs standard (… 330, 500, 960 …) : demander 800 donne une miniature
+# de 960 px, et les tailles non standard sont fortement limitées. 500 = la plus grande standard <= 800.
+LARGEUR_DEMANDEE = 500
 PAR_PAQUET = 50
 METADONNEES = "LicenseShortName|LicenseUrl|Artist|Credit|AttributionRequired|UsageTerms"
 
@@ -48,6 +51,12 @@ def licence_autorisee(licence):
     return bool(re.fullmatch(r"(public domain|pd(-\S+)?|cc0( 1\.0)?|cc[ -]by([ -]sa)?([ -]\d(\.\d)?)?( [a-z]{2,})?)", nom))
 
 
+def largeur_dans_l_adresse(url):
+    """…/960px-Nom.jpg -> 960 (0 si l'adresse ne l'indique pas)."""
+    trouve = re.search(r"/(\d+)px-[^/]*$", (url or "").split("?")[0])
+    return int(trouve.group(1)) if trouve else 0
+
+
 def mention(auteur, licence, page):
     return f"Photo : {auteur or 'auteur inconnu'}, licence {licence}, via Wikimedia Commons ({page})"
 
@@ -58,7 +67,7 @@ async def fichiers_de_categorie(client, categorie):
         "action": "query", "format": "json", "formatversion": "2",
         "generator": "categorymembers", "gcmtitle": categorie, "gcmtype": "file", "gcmlimit": str(PAR_PAQUET),
         "prop": "imageinfo", "iiprop": "url|sha1|size|mime|extmetadata",
-        "iiurlwidth": str(LARGEUR_MAX), "iiextmetadatafilter": METADONNEES,
+        "iiurlwidth": str(LARGEUR_DEMANDEE), "iiextmetadatafilter": METADONNEES,
     }
     fichiers, paquets = [], 0
     while True:
@@ -90,7 +99,7 @@ def decrire(fichier, ville):
         raison = f"pas une image ({fiche['mime']})"
     elif not licence_autorisee(licence):
         raison = f"licence non autorisée : {licence or 'inconnue'}"
-    elif not fiche["miniature"] or (fiche["largeur"] or 0) > LARGEUR_MAX:
+    elif not fiche["miniature"] or max(fiche["largeur"] or 0, largeur_dans_l_adresse(fiche["miniature"])) > LARGEUR_MAX:
         raison = "pas de miniature de 800 px au plus"
     else:
         raison = None

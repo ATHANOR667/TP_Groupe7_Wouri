@@ -4,6 +4,7 @@ Usage :
     python mission4_images.py                  # photos des annonces + Commons
     python mission4_images.py --limite 5       # essai : 5 photos d'annonces seulement
     python mission4_images.py --sans-commons   # photos des annonces seulement
+    python mission4_images.py --commons-par-ville 0   # toutes les miniatures Commons retenues (par défaut : 20 par ville)
 
 Une seule taille par photo d'annonce (la plus grande) : les tailles d'une même photo ont le même
 contenu et les mêmes métadonnées. Une seconde exécution le même jour reçoit des 304 (rien n'est retéléchargé).
@@ -45,15 +46,18 @@ def photos_a_telecharger(connexion, limite=0):
     return images[:limite] if limite else images
 
 
-def miniatures_commons(fiches):
-    """Une miniature par fichier retenu (un fichier peut être rangé dans plusieurs catégories)."""
-    vues, images = set(), []
+def miniatures_commons(fiches, par_ville):
+    """Miniatures à télécharger : au plus `par_ville` images retenues par ville (0 = toutes), sans doublon
+    (un fichier peut être rangé dans plusieurs catégories)."""
+    vues, images, compte = set(), [], Counter()
     for f in fiches:
-        if f["retenue"] and f["miniature"] not in vues:
-            vues.add(f["miniature"])
-            nom = re.sub(r"[^\w.-]+", "_", f["titre"].split(":", 1)[-1])
-            images.append({"url": f["miniature"], "source": "commons", "annonce": None,
-                           "chemin": DONNEES / "images" / "commons" / f["ville"] / nom})
+        if not f["retenue"] or f["miniature"] in vues or (par_ville and compte[f["ville"]] >= par_ville):
+            continue
+        vues.add(f["miniature"])
+        compte[f["ville"]] += 1
+        nom = re.sub(r"[^\w.-]+", "_", f["titre"].split(":", 1)[-1])
+        images.append({"url": f["miniature"], "source": "commons", "annonce": None, "largeur_max": commons.LARGEUR_MAX,
+                       "chemin": DONNEES / "images" / "commons" / f["ville"] / nom})
     return images
 
 
@@ -99,7 +103,7 @@ def resume(connexion, resultats, jour, duree, jetons, fiches, paquets):
             print(f"           non retenus : {n} × {raison}")
 
 
-async def principal(limite, sans_commons):
+async def principal(limite, sans_commons, par_ville=20):
     try:
         config = charger_config()
     except ConfigurationInvalide as erreur:
@@ -120,7 +124,7 @@ async def principal(limite, sans_commons):
         if not sans_commons:
             try:
                 fiches, paquets = await commons.explorer(client, connexion, jour)
-                images += miniatures_commons(fiches)
+                images += miniatures_commons(fiches, par_ville)
             except Exception as erreur:
                 logging.getLogger("vigie.commons").error("API Commons : %s", erreur)
         print(f"{len(images)} images à vérifier ou télécharger…", flush=True)
@@ -138,5 +142,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Mission 4 : téléchargement des images")
     parser.add_argument("--limite", type=int, default=0, help="ne prendre que N photos d'annonces")
     parser.add_argument("--sans-commons", action="store_true", help="ne pas interroger Wikimedia Commons")
+    parser.add_argument("--commons-par-ville", type=int, default=20,
+                        help="miniatures Commons téléchargées par ville (0 = toutes les images retenues)")
     arguments = parser.parse_args()
-    sys.exit(asyncio.run(principal(arguments.limite, arguments.sans_commons)))
+    sys.exit(asyncio.run(principal(arguments.limite, arguments.sans_commons, arguments.commons_par_ville)))

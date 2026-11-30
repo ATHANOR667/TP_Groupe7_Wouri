@@ -257,3 +257,26 @@ def test_api_commons_suit_la_continuation():
     assert [f["title"] for f in fichiers] == ["File:a.jpg", "File:b.jpg"] and n == 2
     assert [(t, c) for t, c, _ in vues] == [("Category:Douala", None), ("Category:Douala", "page2")]
     assert vues[0][2] == CONFIG.ua_commons                                  # User-Agent conforme à Wikimedia
+
+
+def test_miniature_de_plus_de_800_px_non_retenue():
+    trop_large = fichier_commons("Port.jpg", "CC BY-SA 4.0")
+    trop_large["imageinfo"][0]["thumburl"] = "https://thumb.wikimedia.org/x/960px-Port.jpg?utm_source=x"
+    fiche = commons.decrire(trop_large, "Douala")
+    assert not fiche["retenue"] and "800 px" in fiche["raison"]
+
+
+def test_miniature_servie_par_thumb_wikimedia_acceptee():
+    from commun.client import COMMONS, ClientVigie as Client
+    assert Client(CONFIG).source("https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ab/X.jpg/500px-X.jpg") == COMMONS
+
+
+def test_image_plus_large_que_permis_refusee(tmp_path):
+    cible = {**image(tmp_path, "p1-1200.jpg"), "largeur_max": 300}        # la photo de test fait 400 px
+
+    async def scenario(client, connexion):
+        return await Telechargeur(client, connexion, "2026-11-30").telecharger(cible)
+
+    resultat, _, _ = lancer(scenario)
+    assert resultat["statut"] == "refusee" and "400 px de large" in resultat["detail"]
+    assert not (tmp_path / "p1-1200.jpg").exists()

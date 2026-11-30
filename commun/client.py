@@ -25,7 +25,8 @@ from commun.limites import Limiteur, delai_reprise
 from commun.robots import ReglesRobots
 
 WOURI, COMMONS = "wouri", "commons"
-HOTES_COMMONS = ("commons.wikimedia.org", "upload.wikimedia.org")   # API et fichiers (miniatures)
+# API, fichiers et miniatures (servies depuis thumb.wikimedia.org depuis 2026)
+HOTES_COMMONS = ("commons.wikimedia.org", "upload.wikimedia.org", "thumb.wikimedia.org")
 SIMULTANEES = {WOURI: 1, COMMONS: 3}        # sujet : au plus 3 requêtes simultanées pour Commons
 ESSAIS_MAX = 4                              # 1 essai + 3 reprises après 429/503 ou erreur réseau
 REDIRECTIONS_MAX = 5
