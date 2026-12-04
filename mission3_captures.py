@@ -102,7 +102,7 @@ async def principal(limite):
     print(f"  Jetons d'API           {len(nav.relais.jetons)}")
     print(f"  Statistiques           {stats} lignes" + (f"  (ÉCHEC : {erreur_espace})" if erreur_espace else ""))
     print(f"  Requêtes envoyées      {sum(n for _, n in statuts)} "
-          f"({', '.join(f'{n} × {s if s is not None else 'erreur réseau'}' for s, n in statuts)})")
+          "(" + ", ".join(f"{n} × {s if s is not None else 'erreur réseau'}" for s, n in statuts) + ")")
     print(f"  Refusées (robots.txt)  {len(refusees)}" + (f" : {', '.join(refusees[:3])}…" if refusees else ""))
     if echecs:
         print(f"  Fiches en échec        {', '.join(echecs)}")
